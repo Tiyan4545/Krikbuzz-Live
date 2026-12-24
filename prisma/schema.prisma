@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  fan
+  admin
+}
+
+enum MatchStatus {
+  live
+  innings_break
+  completed
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  name         String
+  passwordHash String        @map("password_hash")
+  role         UserRole      @default(fan)
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+
+  @@map("users")
+}
+
+model Match {
+  id              String           @id
+  title           String
+  teamA           String           @map("team_a")
+  teamB           String           @map("team_b")
+  teamAShort      String           @map("team_a_short")
+  teamBShort      String           @map("team_b_short")
+  oversPerInnings Int              @default(5) @map("overs_per_innings")
+  status          MatchStatus      @default(live)
+  currentInnings  Int              @default(1) @map("current_innings")
+  cycleNumber     Int              @default(1) @map("cycle_number")
+  venue           String           @default("Wankhede Stadium, Mumbai")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  balls           Ball[]
+  predictions     Prediction[]
+  chatMessages    ChatMessage[]
+  summaries       InningsSummary[]
+
+  @@map("matches")
+}
+
+model Ball {
+  id                Int      @id @default(autoincrement())
+  matchId           String   @map("match_id")
+  seq               Int
+  cycleNumber       Int      @default(1) @map("cycle_number")
+  innings           Int
+  overNum           Int      @map("over_num")
+  ballInOver        Int      @map("ball_in_over")
+  displayOver       String   @map("display_over")
+  batsman           String
+  nonStriker        String   @map("non_striker")
+  bowler            String
+  runsOffBat        Int      @default(0) @map("runs_off_bat")
+  extras            Int      @default(0)
+  totalRunsThisBall Int      @default(0) @map("total_runs_this_ball")
+  extraType         String?  @map("extra_type")
+  isLegal           Boolean  @default(true) @map("is_legal")
+  isWicket          Boolean  @default(false) @map("is_wicket")
+  wicketType        String?  @map("wicket_type")
+  dismissedPlayer   String?  @map("dismissed_player")
+  commentary        String?
+  teamScore         Int      @default(0) @map("team_score")
+  teamWickets       Int      @default(0) @map("team_wickets")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  match             Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, seq])
+  @@index([matchId, seq])
+  @@index([matchId, cycleNumber, seq])
+  @@map("balls")
+}
+
+model Prediction {
+  id          String   @id @default(uuid())
+  matchId     String   @map("match_id")
+  cycleNumber Int      @default(1) @map("cycle_number")
+  userId      String   @map("user_id")
+  innings     Int
+  overNum     Int      @map("over_num")
+  bucket      String
+  points      Int?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, cycleNumber, userId, innings, overNum])
+  @@index([matchId, userId])
+  @@map("predictions")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  matchId   String   @map("match_id")
+  userId    String   @map("user_id")
+  userName  String   @map("user_name")
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, createdAt])
+  @@map("chat_messages")
+}
+
+model InningsSummary {
+  id          String   @id @default(uuid())
+  matchId     String   @map("match_id")
+  cycleNumber Int      @default(1) @map("cycle_number")
+  innings     Int
+  battingTeam String   @map("batting_team")
+  scoreLine   String   @map("score_line")
+  highlights  Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, cycleNumber, innings])
+  @@map("innings_summaries")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  endpoint  String   @unique
+  keys      Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("push_subscriptions")
+}
