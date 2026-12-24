@@ -59,6 +59,7 @@ describe("Required contract & 50-client realtime tests", () => {
           INSTANCE_ID: "contract-test-node",
           ADMIN_EMAIL: "admin@krikbuzz.live",
           ADMIN_PASSWORD: "krikbuzz-admin-pass",
+          REDIS_URL: "",
           NVIDIA_API_KEY: "", // fast deterministic AI mode in contract test
         },
         stdio: "pipe",

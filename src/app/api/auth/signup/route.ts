@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createUser, findUserByEmail } from "@/lib/db";
 import { signAuthToken } from "@/lib/auth";
+import { sendWelcomeEmail } from "@/lib/mailer";
 
 export async function POST(request: Request) {
   try {
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       role: "fan",
     });
     const token = await signAuthToken(user);
+    void sendWelcomeEmail(user.email, user.name);
 
     return NextResponse.json({ token, user }, { status: 201 });
   } catch {
