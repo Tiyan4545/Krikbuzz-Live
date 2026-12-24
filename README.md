@@ -1,5 +1,7 @@
 # Krikbuzz Live
 
+**By Tiya Nathwani**
+
 Real-time mobile-first cricket match centre built with **Next.js (App Router)**, **Tailwind CSS**, **PostgreSQL + Prisma ORM**, **native `ws` WebSockets**, **Redis Pub/Sub**, and **NVIDIA NIM (Nemotron)** AI.
 
 ---
@@ -89,3 +91,9 @@ Run the 2-instance Nginx + Redis + Postgres cluster with Docker:
 ```bash
 docker compose up --build
 ```
+
+---
+
+## Author
+
+Built and maintained by **Tiya Nathwani** (`nathwanitiya@gmail.com`).

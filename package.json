@@ -1,6 +1,7 @@
 {
   "name": "krikbuzz-live",
   "version": "1.0.0",
+  "author": "Tiya Nathwani <nathwanitiya@gmail.com>",
   "private": true,
   "scripts": {
     "postinstall": "prisma generate",
