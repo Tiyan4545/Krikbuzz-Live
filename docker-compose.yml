@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: krikbuzz_live
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app-1:
+    build: .
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      INSTANCE_ID: ws-instance-1
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/krikbuzz_live
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-krikbuzz-prod-secret}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@krikbuzz.live}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-krikbuzz-admin-pass}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      LLM_BASE_URL: https://integrate.api.nvidia.com/v1
+      LLM_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      LLM_SUMMARY_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      LLM_MODERATION_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  app-2:
+    build: .
+    environment:
+      PORT: 3000
+      NODE_ENV: production
+      INSTANCE_ID: ws-instance-2
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/krikbuzz_live
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-krikbuzz-prod-secret}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@krikbuzz.live}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-krikbuzz-admin-pass}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      LLM_BASE_URL: https://integrate.api.nvidia.com/v1
+      LLM_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      LLM_SUMMARY_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+      LLM_MODERATION_MODEL: nvidia/nemotron-3.5-lightning-30b-a3b
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app-1
+      - app-2
