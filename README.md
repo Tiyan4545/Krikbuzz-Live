@@ -23,10 +23,11 @@ Real-time mobile-first cricket match centre built with **Next.js (App Router)**,
 - **G1 Multi-Instance WS Scaling**: Redis Pub/Sub (`krikbuzz:match:<id>`) + distributed simulator leader lock (`sim:lock:demo`) + `docker-compose.yml` running 2 WebSocket instances behind Nginx.
 - **G2 AI Innings Summary**: Automatically generates and broadcasts a 3-highlight grounded summary via `nvidia/nemotron-3.5-lightning-30b-a3b` when an innings ends.
 
-### Bonus
+### Bonus & Extras
 - **Push Notifications for Wickets**: VAPID Web Push subscription (`POST /api/push/subscribe`) + Service Worker (`public/sw.js`) notifications on wickets.
 - **Offline Scorecard PWA**: `manifest.webmanifest` + Service Worker caching + `localStorage` scorecard/ball snapshot so the match centre opens offline and resyncs via `since=<lastSeq>` on reconnect.
 - **Voice "Ask the Match"**: Browser `SpeechRecognition` voice query input + optional `SpeechSynthesis` answer playback.
+- **Real-World Cricket Scores (`CricketData.org`)**: Dedicated `Real World Scores` tab powered by `/api/real-matches` (`currentMatches`) and `/api/real-matches/:id` (`match_scorecard` with `match_info` fallback), cached in Redis for 20 minutes to stay comfortably inside the 100 hits/day free quota while keeping `demo` always live.
 
 ---
 
@@ -45,6 +46,8 @@ Real-time mobile-first cricket match centre built with **Next.js (App Router)**,
 | `/api/matches/:id/chat` | `POST` | `{ text }` (rate limit 5/10s, AI moderation `422`) |
 | `/api/matches/:id/ask` | `POST` | `{ question }` → `{ answer }` |
 | `/api/matches/:id/simulate` | `POST` | Admin-only delivery emitter |
+| `/api/real-matches` | `GET` | Redis-cached real live/recent matches from CricketData.org |
+| `/api/real-matches/:id` | `GET` | Redis-cached detailed scorecard (`match_scorecard` / `match_info`) |
 
 ---
 

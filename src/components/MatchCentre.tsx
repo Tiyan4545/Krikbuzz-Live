@@ -29,9 +29,10 @@ import { FanChatPanel } from "./FanChatPanel";
 import { AskMatchPanel } from "./AskMatchPanel";
 import { AdminSimPanel } from "./AdminSimPanel";
 import { AuthDialog } from "./AuthDialog";
+import { RealMatchesPanel } from "./RealMatchesPanel";
 
-type PrimaryTab = "live" | "scorecard" | "predict" | "chat" | "ask";
-type LeftDesktopTab = "live" | "scorecard";
+type PrimaryTab = "live" | "scorecard" | "real" | "predict" | "chat" | "ask";
+type LeftDesktopTab = "live" | "scorecard" | "real";
 type RightDesktopTab = "predict" | "chat" | "ask";
 
 interface ApiMatchItem extends MatchRecord {
@@ -516,6 +517,7 @@ export function MatchCentre() {
   const mobileTabs: Array<{ id: PrimaryTab; label: string }> = [
     { id: "live", label: "Live" },
     { id: "scorecard", label: "Scorecard" },
+    { id: "real", label: "Real Scores" },
     { id: "predict", label: "Predict" },
     { id: "chat", label: "Chat" },
     { id: "ask", label: "Ask AI" },
@@ -635,6 +637,14 @@ export function MatchCentre() {
 
           <div
             role="tabpanel"
+            aria-labelledby="mob-tab-real"
+            hidden={mobileTab !== "real"}
+          >
+            <RealMatchesPanel />
+          </div>
+
+          <div
+            role="tabpanel"
             aria-labelledby="mob-tab-predict"
             hidden={mobileTab !== "predict"}
           >
@@ -689,7 +699,7 @@ export function MatchCentre() {
               onKeyDown={(e) =>
                 handleTabKeyDown(
                   e,
-                  ["live", "scorecard"],
+                  ["live", "scorecard", "real"],
                   leftTab,
                   setLeftTab
                 )
@@ -700,6 +710,7 @@ export function MatchCentre() {
                 [
                   { id: "live", label: "Live Commentary" },
                   { id: "scorecard", label: "Full Scorecard" },
+                  { id: "real", label: "Real World Scores" },
                 ] as const
               ).map((tab) => {
                 const selected = leftTab === tab.id;
@@ -736,6 +747,14 @@ export function MatchCentre() {
               hidden={leftTab !== "scorecard"}
             >
               <ScorecardView scorecard={scorecard} />
+            </div>
+
+            <div
+              role="tabpanel"
+              aria-labelledby="desk-left-real"
+              hidden={leftTab !== "real"}
+            >
+              <RealMatchesPanel />
             </div>
           </div>
 
