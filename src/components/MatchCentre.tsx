@@ -198,11 +198,65 @@ export function MatchCentre() {
     });
   }, [activeMatchId, balls, leaderboard, scorecard, summaries]);
 
-  // WebSocket live connection + automatic missed-ball replay on reconnect
+  // WebSocket live connection + automatic missed-ball replay on reconnect (+ HTTP poll fallback)
   useEffect(() => {
     let closedByEffect = false;
     let reconnectAttempt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+    function stopPolling() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function startPollingFallback() {
+      if (pollTimer || closedByEffect) return;
+      const poll = async () => {
+        if (closedByEffect || (typeof navigator !== "undefined" && !navigator.onLine)) {
+          return;
+        }
+        try {
+          const apiBase = getApiBase();
+          const [mRes, cRes, lRes] = await Promise.all([
+            fetch(`${apiBase}/api/matches`),
+            fetch(`${apiBase}/api/matches/${activeMatchId}/chat`),
+            fetch(`${apiBase}/api/matches/${activeMatchId}/leaderboard`),
+          ]);
+          if (mRes.ok) {
+            const mJson = (await mRes.json()) as { matches: ApiMatchItem[] };
+            const found = mJson.matches.find((m) => m.id === activeMatchId);
+            if (found) {
+              setMatches(mJson.matches);
+              setScorecard(found.scorecard);
+              setBalls(found.recentBalls);
+              setSummaries(found.summaries || []);
+              const seq = found.scorecard.lastSeq || 0;
+              if (seq > lastSeqRef.current) {
+                lastSeqRef.current = seq;
+                setDisplaySeq(seq);
+              }
+              setConnectionState("live");
+              setErrorBanner(null);
+            }
+          }
+          if (cRes.ok) {
+            const cJson = (await cRes.json()) as { messages: ChatMessage[] };
+            setChatMessages(cJson.messages || []);
+          }
+          if (lRes.ok) {
+            const lJson = (await lRes.json()) as { leaderboard: LeaderboardEntry[] };
+            setLeaderboard(lJson.leaderboard || []);
+          }
+        } catch {
+          // ignore transient poll errors
+        }
+      };
+      void poll();
+      pollTimer = setInterval(() => void poll(), 3000);
+    }
 
     function connect() {
       if (closedByEffect) return;
@@ -220,6 +274,7 @@ export function MatchCentre() {
 
       ws.onopen = () => {
         reconnectAttempt = 0;
+        stopPolling();
         setConnectionState("live");
         setErrorBanner(null);
       };
@@ -331,12 +386,16 @@ export function MatchCentre() {
 
       ws.onclose = () => {
         if (closedByEffect) return;
-        setConnectionState(navigator.onLine ? "replaying" : "offline");
+        reconnectAttempt += 1;
+        if (reconnectAttempt >= 2 && navigator.onLine) {
+          startPollingFallback();
+        } else {
+          setConnectionState(navigator.onLine ? "replaying" : "offline");
+        }
         const delay = Math.min(
           1000 * Math.pow(1.6, reconnectAttempt) + Math.random() * 400,
-          10000
+          30000
         );
-        reconnectAttempt += 1;
         reconnectTimer = setTimeout(connect, delay);
       };
 
@@ -352,6 +411,7 @@ export function MatchCentre() {
       }
     };
     const handleOffline = () => {
+      stopPolling();
       setConnectionState("offline");
       setErrorBanner(
         "Connection lost — viewing offline cached scorecard. Missed balls will auto-sync when back online."
@@ -364,6 +424,7 @@ export function MatchCentre() {
 
     return () => {
       closedByEffect = true;
+      stopPolling();
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       if (reconnectTimer) clearTimeout(reconnectTimer);

@@ -48,17 +48,84 @@ export async function ingestDelivery(
   const prisma = await ensureDb();
 
   const txResult = await prisma.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM matches WHERE id = ${matchId} FOR UPDATE
+    const stateRows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        title: string;
+        team_a: string;
+        team_b: string;
+        team_a_short: string;
+        team_b_short: string;
+        overs_per_innings: number;
+        status: MatchRecord["status"];
+        current_innings: number;
+        cycle_number: number;
+        venue: string;
+        max_seq: number;
+        cycle_balls: Array<Record<string, unknown>>;
+      }>
+    >`
+      SELECT
+        m.id, m.title, m.team_a, m.team_b, m.team_a_short, m.team_b_short,
+        m.overs_per_innings, m.status::text AS status, m.current_innings,
+        m.cycle_number, m.venue,
+        COALESCE((SELECT MAX(seq) FROM balls WHERE match_id = m.id), 0)::int AS max_seq,
+        COALESCE(
+          (
+            SELECT json_agg(b ORDER BY b.seq ASC)
+            FROM balls b
+            WHERE b.match_id = m.id AND b.cycle_number = m.cycle_number
+          ),
+          '[]'::json
+        ) AS cycle_balls
+      FROM matches m
+      WHERE m.id = ${matchId}
+      FOR UPDATE
     `;
-    if (locked.length === 0) {
+    if (stateRows.length === 0) {
       throw new Error(`Match '${matchId}' not found`);
     }
 
-    const matchRow = await tx.match.findUniqueOrThrow({
-      where: { id: matchId },
-    });
-    let match = mapMatch(matchRow);
+    const r = stateRows[0];
+    let match: MatchRecord = {
+      id: r.id,
+      title: r.title,
+      teamA: r.team_a,
+      teamB: r.team_b,
+      teamAShort: r.team_a_short,
+      teamBShort: r.team_b_short,
+      oversPerInnings: Number(r.overs_per_innings),
+      status: r.status,
+      currentInnings: Number(r.current_innings),
+      cycleNumber: Number(r.cycle_number),
+      venue: r.venue,
+    };
+
+    let cycleBalls: BallRecord[] = (r.cycle_balls || []).map((row) => ({
+      id: Number(row.id),
+      matchId: String(row.match_id),
+      seq: Number(row.seq),
+      cycleNumber: Number(row.cycle_number),
+      innings: Number(row.innings),
+      overNum: Number(row.over_num),
+      ballInOver: Number(row.ball_in_over),
+      displayOver: String(row.display_over),
+      batsman: String(row.batsman),
+      nonStriker: String(row.non_striker),
+      bowler: String(row.bowler),
+      runsOffBat: Number(row.runs_off_bat),
+      extras: Number(row.extras),
+      totalRunsThisBall: Number(row.total_runs_this_ball),
+      extraType: (row.extra_type as ExtraType) ?? null,
+      isLegal: Boolean(row.is_legal),
+      isWicket: Boolean(row.is_wicket),
+      wicketType: row.wicket_type ? String(row.wicket_type) : null,
+      dismissedPlayer: row.dismissed_player ? String(row.dismissed_player) : null,
+      commentary: row.commentary ? String(row.commentary) : null,
+      teamScore: Number(row.team_score),
+      teamWickets: Number(row.team_wickets),
+      createdAt: new Date(String(row.created_at)).toISOString(),
+    }));
 
     if (match.status === "completed" || override?.reset) {
       const updated = await tx.match.update({
@@ -70,13 +137,8 @@ export async function ingestDelivery(
         },
       });
       match = mapMatch(updated);
+      cycleBalls = [];
     }
-
-    const cycleBallRows = await tx.ball.findMany({
-      where: { matchId, cycleNumber: match.cycleNumber },
-      orderBy: { seq: "asc" },
-    });
-    let cycleBalls = cycleBallRows.map(mapBall);
 
     if (match.currentInnings === 1) {
       const inn1 = computeInningsScorecard(match, 1, cycleBalls);
@@ -89,11 +151,7 @@ export async function ingestDelivery(
       }
     }
 
-    const maxAgg = await tx.ball.aggregate({
-      where: { matchId },
-      _max: { seq: true },
-    });
-    const nextSeq = (maxAgg._max.seq ?? 0) + 1;
+    const nextSeq = Number(r.max_seq) + 1;
 
     const delivery = generateNextSimulatedDelivery(match, cycleBalls, override);
 

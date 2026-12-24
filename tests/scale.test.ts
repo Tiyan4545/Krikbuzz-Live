@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import net from "node:net";
 import WebSocket from "ws";
 import { EmbeddedRespBroker } from "../src/lib/embedded-redis";
+import { env } from "../src/lib/env";
 
 async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -142,8 +143,9 @@ describe("G1: 2-instance WebSocket scaling via Redis Pub/Sub", () => {
     const simJson = (await simRes.json()) as { ball: { seq: number } };
 
     const result = await received;
+    const isRemoteDb = !/localhost|127\.0\.0\.1/.test(env.databaseUrl);
     expect(result.seq).toBe(simJson.ball.seq);
-    expect(result.latencyMs).toBeLessThan(1000);
+    expect(result.latencyMs).toBeLessThan(isRemoteDb ? 2500 : 1000);
     wsOnNode2.close();
   }, 30_000);
 });

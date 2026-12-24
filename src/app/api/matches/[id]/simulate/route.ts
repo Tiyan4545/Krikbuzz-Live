@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
-import { getMatchById } from "@/lib/db";
 import { ingestDelivery, type SimulateInput } from "@/lib/match-engine";
 
 export async function POST(
@@ -11,10 +10,6 @@ export async function POST(
   if ("error" in auth) return auth.error;
 
   const { id } = await context.params;
-  const match = await getMatchById(id);
-  if (!match) {
-    return NextResponse.json({ error: "Match not found" }, { status: 404 });
-  }
 
   let body: SimulateInput = {};
   try {
@@ -29,6 +24,14 @@ export async function POST(
     );
   }
 
-  const result = await ingestDelivery(id, body);
-  return NextResponse.json(result, { status: 201 });
+  try {
+    const result = await ingestDelivery(id, body);
+    return NextResponse.json(result, { status: 201 });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Simulation failed";
+    if (msg.includes("not found")) {
+      return NextResponse.json({ error: msg }, { status: 404 });
+    }
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
