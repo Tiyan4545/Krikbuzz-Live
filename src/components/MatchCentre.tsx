@@ -265,9 +265,20 @@ export function MatchCentre() {
         return;
       }
 
-      setConnectionState(
-        lastSeqRef.current > 0 ? "replaying" : "connecting"
-      );
+      if (
+        !process.env.NEXT_PUBLIC_WS_URL &&
+        typeof window !== "undefined" &&
+        window.location.hostname.endsWith(".vercel.app")
+      ) {
+        startPollingFallback();
+        return;
+      }
+
+      if (!pollTimer) {
+        setConnectionState(
+          lastSeqRef.current > 0 ? "replaying" : "connecting"
+        );
+      }
 
       const ws = new WebSocket(getWsUrl(activeMatchId, lastSeqRef.current));
       wsRef.current = ws;
